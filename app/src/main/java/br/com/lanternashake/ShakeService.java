@@ -38,7 +38,14 @@ public class ShakeService extends Service implements SensorEventListener {
  }
  private void configureWake(){boolean enabled=getSharedPreferences("settings",0).getBoolean("screenOff",false);if(enabled&&wake==null){wake=getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"LanternaShake:motion");wake.setReferenceCounted(false);wake.acquire();}if(!enabled&&wake!=null){if(wake.isHeld())wake.release();wake=null;}}
  private void toggle(){if(!hasTorchState){android.widget.Toast.makeText(this,"Flash temporariamente indisponível",android.widget.Toast.LENGTH_SHORT).show();return;}if(pending&&SystemClock.elapsedRealtime()-pendingSince<1500)return;try{requested=!lit;pending=true;pendingSince=SystemClock.elapsedRealtime();camera.setTorchMode(cameraId,requested);}catch(Exception e){pending=false;android.widget.Toast.makeText(this,"Flash temporariamente indisponível",android.widget.Toast.LENGTH_SHORT).show();}}
- @Override public void onSensorChanged(SensorEvent e){double sum=0;if(e.sensor.getType()==Sensor.TYPE_ACCELEROMETER&&!initialized){System.arraycopy(e.values,0,gravity,0,3);initialized=true;return;}for(int i=0;i<3;i++){double v=e.values[i];if(e.sensor.getType()==Sensor.TYPE_ACCELEROMETER){gravity[i]=0.85f*gravity[i]+0.15f*e.values[i];v-=gravity[i];}sum+=v*v;}int sensitivity=getSharedPreferences("settings",0).getInt("sensitivity",50);if(detector.sample(Math.sqrt(sum),e.timestamp/1000000L,ShakeDetector.threshold(sensitivity)))toggle();}
+ @Override public void onSensorChanged(SensorEvent e){
+ boolean raw=e.sensor.getType()==Sensor.TYPE_ACCELEROMETER;
+ if(raw&&!initialized){System.arraycopy(e.values,0,gravity,0,3);initialized=true;return;}
+ double[] v=new double[3];
+ for(int i=0;i<3;i++){v[i]=e.values[i];if(raw){gravity[i]=0.95f*gravity[i]+0.05f*e.values[i];v[i]-=gravity[i];}}
+ int sensitivity=getSharedPreferences("settings",0).getInt("sensitivity",50);
+ if(detector.sample(v[0],v[1],v[2],e.timestamp/1000000L,sensitivity))toggle();
+ }
  @Override public void onAccuracyChanged(Sensor s,int a){}
  private PendingIntent action(String a,int code){return PendingIntent.getService(this,code,new Intent(this,ShakeService.class).setAction(a),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);}
  private Notification notification(){PendingIntent open=PendingIntent.getActivity(this,0,new Intent(this,MainActivity.class),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);return new Notification.Builder(this,CHANNEL).setSmallIcon(android.R.drawable.ic_menu_compass).setContentTitle("Lanterna Shake").setContentText(lit?"Lanterna ligada • sacuda para desligar":"Monitorando movimentos").setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true).addAction(new Notification.Action.Builder((android.graphics.drawable.Icon)null,"Alternar",action(TOGGLE,1)).build()).addAction(new Notification.Action.Builder((android.graphics.drawable.Icon)null,"Parar",action(STOP,2)).build()).build();}
