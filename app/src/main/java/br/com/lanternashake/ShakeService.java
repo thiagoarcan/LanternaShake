@@ -13,8 +13,8 @@ public class ShakeService extends Service implements SensorEventListener {
  private String cameraId;
  private PowerManager.WakeLock wake;
  private final ShakeDetector detector=new ShakeDetector();
- private final float[] gravity=new float[3];
- private boolean initialized=false,requested=false,pending=false,hasTorchState=false;
+ 
+ private boolean requested=false,pending=false,hasTorchState=false;
  private long pendingSince;
  private final Handler handler=new Handler(Looper.getMainLooper());
  private final CameraManager.TorchCallback callback=new CameraManager.TorchCallback(){
@@ -30,8 +30,8 @@ public class ShakeService extends Service implements SensorEventListener {
  for(String id:camera.getCameraIdList()){CameraCharacteristics c=camera.getCameraCharacteristics(id);if(Boolean.TRUE.equals(c.get(CameraCharacteristics.FLASH_INFO_AVAILABLE))){cameraId=id;if(Integer.valueOf(CameraCharacteristics.LENS_FACING_BACK).equals(c.get(CameraCharacteristics.LENS_FACING)))break;}}
  if(cameraId==null)throw new IllegalStateException("Flash indisponível");
  camera.registerTorchCallback(callback,handler);
- Sensor s=sensors.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION);if(s==null)s=sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
- if(s==null||!sensors.registerListener(this,s,SensorManager.SENSOR_DELAY_GAME,handler))throw new IllegalStateException("Sensor indisponível");
+ Sensor s=sensors.getDefaultSensor(Sensor.TYPE_GYROSCOPE);
+ if(s==null||!sensors.registerListener(this,s,SensorManager.SENSOR_DELAY_GAME,handler))throw new IllegalStateException("Giroscópio indisponível");
  running=true;configureWake();publish();
  }catch(Exception e){android.widget.Toast.makeText(this,"Não foi possível iniciar: "+e.getMessage(),android.widget.Toast.LENGTH_LONG).show();stopSelf();return START_NOT_STICKY;}}
  if(TOGGLE.equals(action))toggle();if(UPDATE.equals(action))configureWake();return START_NOT_STICKY;
@@ -39,12 +39,9 @@ public class ShakeService extends Service implements SensorEventListener {
  private void configureWake(){boolean enabled=getSharedPreferences("settings",0).getBoolean("screenOff",false);if(enabled&&wake==null){wake=getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"LanternaShake:motion");wake.setReferenceCounted(false);wake.acquire();}if(!enabled&&wake!=null){if(wake.isHeld())wake.release();wake=null;}}
  private void toggle(){if(!hasTorchState){android.widget.Toast.makeText(this,"Flash temporariamente indisponível",android.widget.Toast.LENGTH_SHORT).show();return;}if(pending&&SystemClock.elapsedRealtime()-pendingSince<1500)return;try{requested=!lit;pending=true;pendingSince=SystemClock.elapsedRealtime();camera.setTorchMode(cameraId,requested);}catch(Exception e){pending=false;android.widget.Toast.makeText(this,"Flash temporariamente indisponível",android.widget.Toast.LENGTH_SHORT).show();}}
  @Override public void onSensorChanged(SensorEvent e){
- boolean raw=e.sensor.getType()==Sensor.TYPE_ACCELEROMETER;
- if(raw&&!initialized){System.arraycopy(e.values,0,gravity,0,3);initialized=true;return;}
- double[] v=new double[3];
- for(int i=0;i<3;i++){v[i]=e.values[i];if(raw){gravity[i]=0.95f*gravity[i]+0.05f*e.values[i];v[i]-=gravity[i];}}
+ if(e.sensor.getType()!=Sensor.TYPE_GYROSCOPE)return;
  int sensitivity=getSharedPreferences("settings",0).getInt("sensitivity",50);
- if(detector.sample(v[0],v[1],v[2],e.timestamp/1000000L,sensitivity))toggle();
+ if(detector.sample(e.values[0],e.values[1],e.values[2],e.timestamp/1000000L,sensitivity))toggle();
  }
  @Override public void onAccuracyChanged(Sensor s,int a){}
  private PendingIntent action(String a,int code){return PendingIntent.getService(this,code,new Intent(this,ShakeService.class).setAction(a),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);}
