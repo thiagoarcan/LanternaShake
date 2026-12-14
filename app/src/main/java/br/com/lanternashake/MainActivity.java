@@ -19,7 +19,7 @@ public class MainActivity extends Activity {
  ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(24),dp(48),dp(24),dp(32));scroll.addView(root);setContentView(scroll);
  if(Build.VERSION.SDK_INT>=35)root.setOnApplyWindowInsetsListener((v,insets)->{android.graphics.Insets bars=insets.getInsets(WindowInsets.Type.systemBars());v.setPadding(dp(24),dp(24)+bars.top,dp(24),dp(24)+bars.bottom);return insets;});
  TextView title=text("Lanterna Shake",32);title.setTextColor(0xFFF9CD63);root.addView(title);
- root.addView(text("Faça dois movimentos completos de ida e volta, em qualquer direção, para ligar ou desligar a lanterna.",18));
+ root.addView(text("Gire o pulso alternadamente para os dois lados, duas vezes, para ligar ou desligar a lanterna.",18));
  status=text("",20);root.addView(status);
  monitor=new Button(this);root.addView(monitor);monitor.setOnClickListener(v->{if(ShakeService.running)stopService(new Intent(this,ShakeService.class));else enable();});
  manual=new Button(this);manual.setText("Alternar lanterna manualmente");root.addView(manual);manual.setOnClickListener(v->startService(new Intent(this,ShakeService.class).setAction(ShakeService.TOGGLE)));
