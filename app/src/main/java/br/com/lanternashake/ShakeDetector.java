@@ -1,39 +1,55 @@
 package br.com.lanternashake;
 
-/** Detects two alternating wrist rotation cycles using angular velocity (rad/s). */
+/** Three complete alternating wrist cycles, with angular amplitude and rhythm checks. */
 public final class ShakeDetector {
- private final Axis[] axes={new Axis(),new Axis(),new Axis()};
- private long lastToggle=-1;
- private int previousSensitivity=-1;
- private static final class Axis {
-  int sign,count;
-  long first,last,prev;
-  double angle;
-  void reset(){sign=count=0;angle=0;prev=0;}
-  boolean sample(double v,long t,double threshold){
-   if(sign!=0&&(t-last>450||t-first>1800||t-prev>100))reset();
-   double dt=prev==0?0:Math.min(0.05,(t-prev)/1000.0);
-   prev=t;
-   int s=v>=0?1:-1;
-   if(Math.abs(v)<threshold*0.45)return false;
-   if(sign==0){if(Math.abs(v)<threshold)return false;sign=s;first=last=t;angle=0;return false;}
-   if(s==sign){angle+=Math.abs(v)*dt;last=t;return false;}
-   if(Math.abs(v)<threshold)return false;
-   if(angle>=0.22 && t-first>=55){count++;}else{count=0;}
-   sign=s;angle=0;last=t;
-   if(count==0)first=t;
-   return count>=4;
-  }
+ private int axis=-1, sign, count, previousSensitivity=-1;
+ private long start, lobeStart, lastActive, previous=-1, quietSince=-1, lastToggle=-1;
+ private double angle, peak;
+ private boolean ready=true;
+ private void reset(){axis=-1;count=0;angle=peak=0;sign=0;}
+ private boolean valid(long end,double threshold){
+  long duration=end-lobeStart;
+  return duration>=75&&duration<=420&&angle>=0.30&&peak>=threshold;
  }
- public boolean sample(double x,double y,double z,long time,int sensitivity){
-  if(previousSensitivity!=sensitivity){for(Axis a:axes)a.reset();previousSensitivity=sensitivity;}
-  if(lastToggle>=0&&time-lastToggle<1200)return false;
+ public boolean sample(double x,double y,double z,long t,int sensitivity){
   double threshold=threshold(sensitivity);
-  boolean hit=false;
   double[] v={x,y,z};
-  for(int i=0;i<3;i++)if(axes[i].sample(v[i],time,threshold))hit=true;
-  if(hit){for(Axis a:axes)a.reset();lastToggle=time;}
-  return hit;
+  int dominant=0;
+  for(int i=1;i<3;i++)if(Math.abs(v[i])>Math.abs(v[dominant]))dominant=i;
+  double max=Math.abs(v[dominant]);
+  double dt=previous<0?0:(t-previous)/1000.0;
+  previous=t;
+  if(previousSensitivity!=sensitivity||dt<0||dt>0.10){reset();previousSensitivity=sensitivity;dt=0;}
+  if(max<0.55){if(quietSince<0)quietSince=t;}else quietSince=-1;
+  if(!ready){
+   if(t-lastToggle>=1500&&quietSince>=0&&t-quietSince>=300)ready=true;
+   return false;
+  }
+  if(axis>=0&&(t-start>2500||t-lastActive>180)){
+   boolean complete=count==5&&valid(lastActive,threshold)&&t-start>=450&&t-start<=2500;
+   reset();
+   if(complete){lastToggle=t;ready=false;return true;}
+  }
+  if(axis<0){
+   if(max<threshold)return false;
+   axis=dominant;sign=v[axis]>0?1:-1;start=lobeStart=lastActive=t;
+   peak=max;angle=0;return false;
+  }
+  double w=v[axis], a=Math.abs(w);
+  if(dominant!=axis&&max>threshold&&max>1.5*a){reset();return false;}
+  if(a<0.55)return false;
+  int next=w>0?1:-1;
+  if(next==sign){
+   angle+=a*dt;peak=Math.max(peak,a);lastActive=t;
+   if(t-lobeStart>420)reset();
+   return false;
+  }
+  if(a<threshold*0.55)return false;
+  if(!valid(lastActive,threshold)){reset();return false;}
+  count++;
+  if(count>=6){reset();lastToggle=t;ready=false;return true;}
+  sign=next;lobeStart=lastActive=t;angle=a*dt;peak=a;
+  return false;
  }
- public static double threshold(int sensitivity){return 3.0-0.022*Math.max(0,Math.min(100,sensitivity));}
+ public static double threshold(int sensitivity){return 4.2-0.018*Math.max(0,Math.min(100,sensitivity));}
 }
